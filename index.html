@@ -97,6 +97,20 @@ tr:hover { background: #f8f9fa; }
 .dept-chip:hover { border-color: #1a73e8; }
 
 .summary-row { background: #f0f7ff !important; font-weight: 700; }
+
+/* Filter row */
+.filter-header th { background: #e8f0fe; padding: 4px 6px; border-bottom: 2px solid #1a73e8; }
+.filter-header input, .filter-header select { width: 100%; border: 1px solid #c4d4e8; border-radius: 4px; padding: 4px 6px; font-size: 11px; font-family: inherit; background: #fff; }
+.filter-header input:focus, .filter-header select:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,0.2); }
+.filter-header input::placeholder { color: #aaa; }
+th.sortable { cursor: pointer; user-select: none; position: relative; }
+th.sortable:hover { background: #e8f0fe; }
+th.sortable::after { content: '⇅'; margin-left: 4px; font-size: 10px; color: #999; }
+th.sortable.asc::after { content: '▲'; color: #1a73e8; }
+th.sortable.desc::after { content: '▼'; color: #1a73e8; }
+.filter-count { font-size: 11px; color: #666; font-weight: 400; margin-left: 4px; }
+.btn-reset-filter { padding: 4px 12px; font-size: 12px; background: #fff; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; color: #666; }
+.btn-reset-filter:hover { border-color: #1a73e8; color: #1a73e8; }
 </style>
 </head>
 <body>
@@ -192,28 +206,45 @@ tr:hover { background: #f8f9fa; }
   <!-- Step 3: Preview -->
   <div class="card hidden" id="previewCard">
     <h2><span class="badge">3</span> 변환 미리보기</h2>
-    <div class="btn-group" style="margin-bottom:16px;">
+    <div class="btn-group" style="margin-bottom:16px;align-items:center;">
       <button class="btn btn-primary" onclick="convertData()">변환 실행</button>
+      <button class="btn-reset-filter" onclick="resetFilters()">🔄 필터 초기화</button>
+      <span id="filterStatus" style="font-size:12px;color:#666;"></span>
     </div>
     <div class="info-bar" id="convertInfo"></div>
     <div class="table-wrap">
       <table id="previewTable">
-        <thead><tr>
-          <th style="width:30px;">No</th>
-          <th>거래일자</th>
-          <th>거래처(가맹점명)</th>
-          <th>사업자번호</th>
-          <th>품명</th>
-          <th>유형</th>
-          <th style="text-align:right;">공급가액</th>
-          <th style="text-align:right;">세액</th>
-          <th style="text-align:right;">봉사료</th>
-          <th style="text-align:right;">합계</th>
-          <th>차변계정코드</th>
-          <th>대변계정코드</th>
-          <th>공제여부</th>
-          <th>거래구분</th>
-        </tr></thead>
+        <thead>
+          <tr>
+            <th style="width:30px;">No</th>
+            <th class="sortable" data-col="거래일자">거래일자</th>
+            <th class="sortable" data-col="거래처(가맹점명)">거래처</th>
+            <th>사업자번호</th>
+            <th class="sortable" data-col="품명">품명</th>
+            <th class="sortable" data-col="유형">유형</th>
+            <th class="sortable" data-col="공급가액" style="text-align:right;">공급가액</th>
+            <th class="sortable" data-col="세액" style="text-align:right;">세액</th>
+            <th style="text-align:right;">봉사료</th>
+            <th class="sortable" data-col="합계" style="text-align:right;">합계</th>
+            <th class="sortable" data-col="차변계정코드">차변코드</th>
+            <th>대변코드</th>
+            <th class="sortable" data-col="공제여부">공제여부</th>
+            <th>거래구분</th>
+          </tr>
+          <tr class="filter-header">
+            <th></th>
+            <th><input type="text" id="f_date" placeholder="날짜 검색" oninput="applyFilters()"></th>
+            <th><input type="text" id="f_store" placeholder="거래처 검색" oninput="applyFilters()"></th>
+            <th><input type="text" id="f_bizno" placeholder="사업자번호" oninput="applyFilters()"></th>
+            <th><select id="f_item" onchange="applyFilters()"><option value="">전체</option></select></th>
+            <th><select id="f_type" onchange="applyFilters()"><option value="">전체</option><option>법인</option><option>일반</option><option>간이</option><option>면세</option></select></th>
+            <th></th><th></th><th></th><th></th>
+            <th><select id="f_debit" onchange="applyFilters()"><option value="">전체</option></select></th>
+            <th></th>
+            <th><select id="f_deduct" onchange="applyFilters()"><option value="">전체</option><option>공제</option><option>불공제</option></select></th>
+            <th></th>
+          </tr>
+        </thead>
         <tbody id="previewBody"></tbody>
       </table>
     </div>
@@ -544,13 +575,73 @@ function formatDate(d) {
   return `${y}-${m}-${day}`;
 }
 
+let sortCol = '', sortDir = '';
+
 function renderPreview() {
+  populateFilterDropdowns();
+  applyFilters();
+
+  showToast(`${convertedData.length}건 변환 완료`);
+}
+
+function populateFilterDropdowns() {
+  // 품명 dropdown
+  const items = [...new Set(convertedData.map(r => r['품명']))].sort();
+  const fItem = document.getElementById('f_item');
+  const curItem = fItem.value;
+  fItem.innerHTML = '<option value="">전체</option>' + items.map(v => `<option${v===curItem?' selected':''}>${v}</option>`).join('');
+
+  // 차변코드 dropdown
+  const codes = [...new Set(convertedData.map(r => r['차변계정코드']).filter(Boolean))].sort();
+  const fDebit = document.getElementById('f_debit');
+  const curDebit = fDebit.value;
+  fDebit.innerHTML = '<option value="">전체</option>' + codes.map(c => {
+    const nm = ACCOUNT_NAME_TABLE[c] || '';
+    return `<option value="${c}"${c===curDebit?' selected':''}>${c} ${nm}</option>`;
+  }).join('');
+}
+
+function getFilteredData() {
+  const fDate = (document.getElementById('f_date')?.value || '').trim().toLowerCase();
+  const fStore = (document.getElementById('f_store')?.value || '').trim().toLowerCase();
+  const fBizNo = (document.getElementById('f_bizno')?.value || '').trim();
+  const fItem = document.getElementById('f_item')?.value || '';
+  const fType = document.getElementById('f_type')?.value || '';
+  const fDebit = document.getElementById('f_debit')?.value || '';
+  const fDeduct = document.getElementById('f_deduct')?.value || '';
+
+  let data = convertedData.filter(r => {
+    if (fDate && !r['거래일자'].toLowerCase().includes(fDate)) return false;
+    if (fStore && !r['거래처(가맹점명)'].toLowerCase().includes(fStore)) return false;
+    if (fBizNo && !r['사업자번호'].includes(fBizNo)) return false;
+    if (fItem && r['품명'] !== fItem) return false;
+    if (fType && r['유형'] !== fType) return false;
+    if (fDebit && r['차변계정코드'] !== fDebit) return false;
+    if (fDeduct && r['공제여부'] !== fDeduct) return false;
+    return true;
+  });
+
+  // Sort
+  if (sortCol) {
+    data.sort((a, b) => {
+      let va = a[sortCol], vb = b[sortCol];
+      if (typeof va === 'number') return sortDir === 'asc' ? va - vb : vb - va;
+      va = String(va); vb = String(vb);
+      return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+    });
+  }
+
+  return data;
+}
+
+function applyFilters() {
+  const filtered = getFilteredData();
   const body = document.getElementById('previewBody');
   body.innerHTML = '';
 
   let totalSupply = 0, totalTax = 0, totalAmount = 0, countDeduct = 0, countNonDeduct = 0;
 
-  convertedData.forEach((r, i) => {
+  filtered.forEach((r, i) => {
     totalSupply += r['공급가액'];
     totalTax += r['세액'];
     totalAmount += r['합계'];
@@ -594,13 +685,50 @@ function renderPreview() {
   // Convert info
   document.getElementById('convertInfo').innerHTML = `
     <div class="info-item"><div class="label">변환 건수</div><div class="value">${convertedData.length.toLocaleString()}</div></div>
-    <div class="info-item"><div class="label">공제</div><div class="value" style="color:#137333;">${countDeduct.toLocaleString()}</div></div>
-    <div class="info-item"><div class="label">불공제</div><div class="value" style="color:#c5221f;">${countNonDeduct.toLocaleString()}</div></div>
-    <div class="info-item"><div class="label">합계 금액</div><div class="value">${totalAmount.toLocaleString()}원</div></div>
+    <div class="info-item"><div class="label">필터 결과</div><div class="value">${filtered.length !== convertedData.length ? filtered.length.toLocaleString() + '/' + convertedData.length.toLocaleString() : '전체'}</div></div>
+    <div class="info-item"><div class="label">공제 / 불공제</div><div class="value"><span style="color:#137333;">${countDeduct}</span> / <span style="color:#c5221f;">${countNonDeduct}</span></div></div>
+    <div class="info-item"><div class="label">필터 합계</div><div class="value">${totalAmount.toLocaleString()}원</div></div>
   `;
 
-  showToast(`${convertedData.length}건 변환 완료`);
+  // Filter status
+  const statusEl = document.getElementById('filterStatus');
+  if (filtered.length < convertedData.length) {
+    statusEl.textContent = `📌 ${convertedData.length}건 중 ${filtered.length}건 표시 중`;
+  } else {
+    statusEl.textContent = '';
+  }
 }
+
+function resetFilters() {
+  document.getElementById('f_date').value = '';
+  document.getElementById('f_store').value = '';
+  document.getElementById('f_bizno').value = '';
+  document.getElementById('f_item').value = '';
+  document.getElementById('f_type').value = '';
+  document.getElementById('f_debit').value = '';
+  document.getElementById('f_deduct').value = '';
+  sortCol = ''; sortDir = '';
+  document.querySelectorAll('th.sortable').forEach(th => { th.classList.remove('asc', 'desc'); });
+  applyFilters();
+  showToast('필터 초기화 완료');
+}
+
+// Sort by clicking header
+document.querySelectorAll('th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (sortCol === col) {
+      sortDir = sortDir === 'asc' ? 'desc' : sortDir === 'desc' ? '' : 'asc';
+      if (!sortDir) sortCol = '';
+    } else {
+      sortCol = col;
+      sortDir = 'asc';
+    }
+    document.querySelectorAll('th.sortable').forEach(t => t.classList.remove('asc', 'desc'));
+    if (sortDir) th.classList.add(sortDir);
+    applyFilters();
+  });
+});
 
 // ===================== DOWNLOAD =====================
 function downloadExcel(format) {
