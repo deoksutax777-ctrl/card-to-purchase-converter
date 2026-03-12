@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카드내역 → 매입엑셀서식 변환기 (제이에스와이푸드)</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: #f0f2f5; color: #333; min-height: 100vh; }
+.header { background: linear-gradient(135deg, #1a73e8, #0d47a1); color: #fff; padding: 20px 32px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.header h1 { font-size: 22px; font-weight: 700; }
+.header p { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+.container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+.card { background: #fff; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); padding: 24px; margin-bottom: 20px; }
+.card h2 { font-size: 17px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.card h2 .badge { background: #1a73e8; color: #fff; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+
+/* Upload */
+.upload-zone { border: 2px dashed #c4c4c4; border-radius: 10px; padding: 48px; text-align: center; cursor: pointer; transition: all 0.2s; background: #fafbfc; }
+.upload-zone:hover, .upload-zone.dragover { border-color: #1a73e8; background: #e8f0fe; }
+.upload-zone .icon { font-size: 48px; margin-bottom: 12px; }
+.upload-zone p { color: #666; font-size: 14px; }
+.upload-zone .filename { color: #1a73e8; font-weight: 700; font-size: 15px; margin-top: 8px; }
+#fileInput { display: none; }
+
+/* Info bar */
+.info-bar { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.info-item { background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 8px; padding: 12px 20px; flex: 1; min-width: 150px; }
+.info-item .label { font-size: 12px; color: #666; }
+.info-item .value { font-size: 20px; font-weight: 700; color: #1a73e8; margin-top: 2px; }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid #e0e0e0; margin-bottom: 16px; }
+.tab { padding: 10px 20px; cursor: pointer; border-radius: 8px 8px 0 0; font-size: 14px; font-weight: 600; color: #666; transition: all 0.2s; }
+.tab:hover { background: #f0f0f0; }
+.tab.active { color: #1a73e8; border-bottom: 2px solid #1a73e8; margin-bottom: -2px; background: #e8f0fe; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #f5f7fa; padding: 10px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #e0e0e0; position: sticky; top: 0; z-index: 1; }
+td { padding: 8px 12px; border-bottom: 1px solid #eee; }
+tr:hover { background: #f8f9fa; }
+.table-wrap { max-height: 500px; overflow: auto; border: 1px solid #e0e0e0; border-radius: 8px; }
+
+/* Mapping tables */
+.mapping-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .mapping-grid { grid-template-columns: 1fr; } }
+.mapping-section { border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; }
+.mapping-section h3 { background: #f5f7fa; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid #e0e0e0; }
+.mapping-section table { font-size: 13px; }
+.mapping-section td input, .mapping-section td select { width: 100%; border: 1px solid #ddd; border-radius: 4px; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+.mapping-section td input:focus, .mapping-section td select:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,0.2); }
+
+/* Buttons */
+.btn { padding: 10px 24px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: inherit; }
+.btn-primary { background: #1a73e8; color: #fff; }
+.btn-primary:hover { background: #1557b0; }
+.btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+.btn-secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
+.btn-secondary:hover { background: #e8f0fe; }
+.btn-success { background: #0f9d58; color: #fff; }
+.btn-success:hover { background: #0b8043; }
+.btn-group { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+
+/* Filter */
+.filter-row { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.filter-row label { font-size: 13px; font-weight: 600; }
+.filter-row select, .filter-row input { border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-family: inherit; }
+
+/* Preview highlight */
+.highlight-공제 { background: #e6f4ea; }
+.highlight-불공제 { background: #fce8e6; }
+
+/* Toast */
+.toast { position: fixed; bottom: 24px; right: 24px; background: #333; color: #fff; padding: 14px 24px; border-radius: 8px; font-size: 14px; z-index: 9999; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #c0c0c0; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
+
+.hidden { display: none !important; }
+
+/* Status tag */
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.tag-공제 { background: #e6f4ea; color: #137333; }
+.tag-불공제 { background: #fce8e6; color: #c5221f; }
+.tag-확인필요 { background: #fef7e0; color: #b06000; }
+
+.dept-filter-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.dept-chip { padding: 6px 14px; border: 1px solid #ddd; border-radius: 20px; font-size: 13px; cursor: pointer; transition: all 0.2s; user-select: none; }
+.dept-chip.active { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+.dept-chip:hover { border-color: #1a73e8; }
+
+.summary-row { background: #f0f7ff !important; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <h1>카드내역 → 신용카드 매입 엑셀서식 변환기</h1>
+      <p>제이에스와이푸드 | 유니포스트 카드내역 → SmartA10 매입서식 자동 변환</p>
+    </div>
+    <div style="text-align:right;font-size:13px;opacity:0.9;line-height:1.6;">
+      <div style="font-weight:700;font-size:14px;">Made by Deoksu Tax Firm</div>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Step 1: Upload -->
+  <div class="card">
+    <h2><span class="badge">1</span> 카드내역 파일 업로드</h2>
+    <div class="upload-zone" id="uploadZone">
+      <div class="icon">📂</div>
+      <p>카드내역 엑셀 파일(.xlsx)을 여기에 드래그하거나 클릭하여 업로드</p>
+      <p style="font-size:12px;color:#999;margin-top:4px;">전사_유니포스트_카드내역.xlsx</p>
+      <div class="filename" id="fileName"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  </div>
+
+  <!-- Step 2: Settings (hidden until upload) -->
+  <div class="card hidden" id="settingsCard">
+    <h2><span class="badge">2</span> 매핑 설정</h2>
+
+    <div class="info-bar" id="infoBar"></div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="tab-account">차변계정코드 매핑</div>
+      <div class="tab" data-tab="tab-type">유형/공제 매핑</div>
+      <div class="tab" data-tab="tab-credit">대변계정코드</div>
+      <div class="tab" data-tab="tab-dept">부서 필터</div>
+    </div>
+
+    <!-- Tab: 차변계정코드 -->
+    <div class="tab-content active" id="tab-account">
+      <p style="font-size:13px;color:#666;margin-bottom:12px;">카드내역의 <b>비용항목</b>을 SmartA10 <b>차변계정코드</b>로 매핑합니다. 코드를 직접 수정할 수 있습니다.</p>
+      <div class="mapping-section">
+        <table id="accountMappingTable">
+          <thead><tr><th style="width:30px;">No</th><th style="width:160px;">비용항목</th><th style="width:120px;">차변계정코드</th><th style="width:180px;">계정과목명</th><th style="width:60px;">건수</th></tr></thead>
+          <tbody id="accountMappingBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: 유형/공제 -->
+    <div class="tab-content" id="tab-type">
+      <p style="font-size:13px;color:#666;margin-bottom:12px;">카드내역의 <b>사업자유형</b>에 따라 매입서식의 <b>유형</b>과 <b>공제여부</b>를 결정합니다.</p>
+      <div class="mapping-section">
+        <table id="typeMappingTable">
+          <thead><tr><th style="width:30px;">No</th><th style="width:220px;">사업자유형 (카드내역)</th><th style="width:100px;">유형</th><th style="width:100px;">공제여부</th><th style="width:60px;">건수</th></tr></thead>
+          <tbody id="typeMappingBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: 대변계정코드 -->
+    <div class="tab-content" id="tab-credit">
+      <p style="font-size:13px;color:#666;margin-bottom:12px;"><b>대변계정코드</b> 기본값을 설정합니다. 필요시 비용항목별로 다르게 설정할 수 있습니다.</p>
+      <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px;">
+        <label style="font-weight:600;">기본 대변계정코드:</label>
+        <input type="text" id="defaultCreditCode" value="253" style="width:80px;border:1px solid #ddd;border-radius:6px;padding:8px 12px;font-size:14px;">
+        <span style="color:#666;font-size:13px;">253 = 미지급금</span>
+      </div>
+      <div class="mapping-section">
+        <h3>비용항목별 대변계정코드 (개별 설정 시)</h3>
+        <table>
+          <thead><tr><th>비용항목</th><th>대변계정코드</th><th>비고</th></tr></thead>
+          <tbody id="creditMappingBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab: 부서 필터 -->
+    <div class="tab-content" id="tab-dept">
+      <p style="font-size:13px;color:#666;margin-bottom:12px;">변환에 포함할 <b>부서</b>를 선택합니다. 선택하지 않으면 전체가 포함됩니다.</p>
+      <div class="btn-group" style="margin-bottom:12px;">
+        <button class="btn btn-secondary" onclick="selectAllDepts()">전체 선택</button>
+        <button class="btn btn-secondary" onclick="deselectAllDepts()">전체 해제</button>
+      </div>
+      <div class="dept-filter-wrap" id="deptFilterWrap"></div>
+    </div>
+  </div>
+
+  <!-- Step 3: Preview -->
+  <div class="card hidden" id="previewCard">
+    <h2><span class="badge">3</span> 변환 미리보기</h2>
+    <div class="btn-group" style="margin-bottom:16px;">
+      <button class="btn btn-primary" onclick="convertData()">변환 실행</button>
+    </div>
+    <div class="info-bar" id="convertInfo"></div>
+    <div class="table-wrap">
+      <table id="previewTable">
+        <thead><tr>
+          <th style="width:30px;">No</th>
+          <th>거래일자</th>
+          <th>거래처(가맹점명)</th>
+          <th>사업자번호</th>
+          <th>품명</th>
+          <th>유형</th>
+          <th style="text-align:right;">공급가액</th>
+          <th style="text-align:right;">세액</th>
+          <th style="text-align:right;">봉사료</th>
+          <th style="text-align:right;">합계</th>
+          <th>차변계정코드</th>
+          <th>대변계정코드</th>
+          <th>공제여부</th>
+          <th>거래구분</th>
+        </tr></thead>
+        <tbody id="previewBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Step 4: Download -->
+  <div class="card hidden" id="downloadCard">
+    <h2><span class="badge">4</span> 다운로드</h2>
+    <div class="btn-group">
+      <button class="btn btn-success" onclick="downloadExcel('xlsx')">📥 매입서식 다운로드 (.xlsx)</button>
+      <button class="btn btn-success" onclick="downloadExcel('xls')">📥 매입서식 다운로드 (.xls)</button>
+    </div>
+    <p style="font-size:12px;color:#999;margin-top:12px;">다운로드된 파일을 SmartA10에 업로드하여 사용하세요.</p>
+  </div>
+</div>
+
+<div style="text-align:center;padding:24px 0 32px;color:#999;font-size:13px;">
+  Made with 김태현 세무사, Claude AI
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===================== CONFIG =====================
+const ACCOUNT_CODE_MAP = {
+  '식대':         { code: '81100', name: '복리후생비' },
+  '복리후생비':   { code: '81100', name: '복리후생비' },
+  '교통비':       { code: '81200', name: '여비교통비' },
+  '숙박비':       { code: '81200', name: '여비교통비' },
+  '업무추진비':   { code: '81300', name: '접대비(기업업무추진비)' },
+  '접대비':       { code: '81300', name: '접대비(기업업무추진비)' },
+  '통신비':       { code: '81400', name: '통신비' },
+  '세금과공과':   { code: '81700', name: '세금과공과금' },
+  '수선비':       { code: '82000', name: '수선비' },
+  '주차지원비':   { code: '82200', name: '차량유지비' },
+  '연구개발비':   { code: '82300', name: '경상연구개발비' },
+  '운반비':       { code: '82400', name: '운반비' },
+  '교육훈련비':   { code: '82500', name: '교육훈련비' },
+  '도서인쇄비':   { code: '82600', name: '도서인쇄비' },
+  '소모품비':     { code: '83000', name: '소모품비' },
+  '매장소모품':   { code: '83000', name: '소모품비' },
+  '지급수수료':   { code: '83100', name: '지급수수료' },
+  '채용수수료':   { code: '83100', name: '지급수수료' },
+  '방역대행':     { code: '83100', name: '지급수수료' },
+  '전산비용':     { code: '83100', name: '지급수수료' },
+  '광고비':       { code: '83300', name: '광고선전비' },
+  '포장비':       { code: '82800', name: '포장비' },
+  '사무용품비':   { code: '82900', name: '사무용품비' },
+  '식자재매입':   { code: '81100', name: '★확인필요-식자재매입' },
+  '기타식자재매입':{ code: '81100', name: '★확인필요-기타식자재매입' },
+  '주류매입':     { code: '81100', name: '★확인필요-주류매입' },
+  '기타주류매입': { code: '81100', name: '★확인필요-기타주류매입' },
+};
+
+const TYPE_MAP = {
+  '부가가치세 일반과세자':         { type: '일반', deduction: '공제' },
+  '간이과세자(세금계산서발급)':    { type: '간이', deduction: '공제' },
+  '부가가치세 간이과세자':         { type: '간이', deduction: '불공제' },
+  '부가가치세 면세사업자':         { type: '면세', deduction: '불공제' },
+  '미등록사업자':                  { type: '일반', deduction: '불공제' },
+  '':                              { type: '일반', deduction: '불공제' },
+};
+
+const ACCOUNT_NAME_TABLE = {
+  '80100':'임원급여','80200':'직원급여','80300':'상여금','80400':'제수당','80500':'잡급',
+  '80600':'퇴직급여','80700':'퇴직보험충당금전입','80800':'퇴직급여','80900':'회사설정계정과목','81000':'회사설정계정과목',
+  '81100':'복리후생비','81200':'여비교통비','81300':'접대비(기업업무추진비)','81400':'통신비',
+  '81500':'수도광열비','81600':'전력비','81700':'세금과공과금','81800':'감가상각비','81900':'지급임차료',
+  '82000':'수선비','82100':'보험료','82200':'차량유지비','82300':'경상연구개발비','82400':'운반비',
+  '82500':'교육훈련비','82600':'도서인쇄비','82700':'회의비','82800':'포장비','82900':'사무용품비',
+  '83000':'소모품비','83100':'지급수수료','83200':'보관료','83300':'광고선전비','83400':'판매촉진비',
+  '83500':'대손상각비','83600':'기밀비','83700':'건물관리비','83800':'수출제비용','83900':'판매수수료',
+  '84000':'무형고정자산상각','84100':'환가료','84200':'견본비','84300':'해외접대비(기업업무추진비)',
+  '84400':'해외시장개척비','84500':'미분양주택관리비','84600':'수주비','84700':'하자보수충당금전입','84800':'잡비',
+  '84900':'명예퇴직금','85000':'대손충당금환입','85100':'차량리스료',
+  '253':'미지급금','251':'외상매입금','103':'보통예금',
+};
+
+// ===================== STATE =====================
+let rawData = [];
+let convertedData = [];
+let selectedDepts = new Set();
+let accountMapping = {};
+let typeMapping = {};
+let creditMapping = {};
+
+// ===================== UPLOAD =====================
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  document.getElementById('fileName').textContent = '📄 ' + file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rawData = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      if (rawData.length === 0) { showToast('데이터가 없습니다.'); return; }
+      initSettings();
+      showToast(`${rawData.length}건 로드 완료`);
+    } catch (err) {
+      showToast('파일 읽기 오류: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ===================== INIT SETTINGS =====================
+function initSettings() {
+  document.getElementById('settingsCard').classList.remove('hidden');
+  document.getElementById('previewCard').classList.remove('hidden');
+  document.getElementById('downloadCard').classList.add('hidden');
+
+  // Count by 비용항목
+  const itemCounts = {};
+  const typeCounts = {};
+  const depts = new Set();
+  rawData.forEach(r => {
+    const item = (r['비용항목'] || '').trim();
+    const bizType = (r['사업자유형'] || '').trim();
+    const dept = (r['부서'] || '').trim();
+    itemCounts[item] = (itemCounts[item] || 0) + 1;
+    typeCounts[bizType] = (typeCounts[bizType] || 0) + 1;
+    if (dept) depts.add(dept);
+  });
+
+  // Info bar
+  document.getElementById('infoBar').innerHTML = `
+    <div class="info-item"><div class="label">총 건수</div><div class="value">${rawData.length.toLocaleString()}</div></div>
+    <div class="info-item"><div class="label">비용항목 종류</div><div class="value">${Object.keys(itemCounts).length}</div></div>
+    <div class="info-item"><div class="label">부서 수</div><div class="value">${depts.size}</div></div>
+    <div class="info-item"><div class="label">총 금액</div><div class="value">${(rawData.reduce((s, r) => s + (Number(r['사용액']) || 0), 0)).toLocaleString()}원</div></div>
+  `;
+
+  // Account mapping table
+  accountMapping = {};
+  const accountBody = document.getElementById('accountMappingBody');
+  accountBody.innerHTML = '';
+  const sortedItems = Object.entries(itemCounts).sort((a, b) => b[1] - a[1]);
+  sortedItems.forEach(([item, count], i) => {
+    const def = ACCOUNT_CODE_MAP[item] || { code: '', name: '' };
+    accountMapping[item] = { code: def.code, name: def.name };
+    const tr = document.createElement('tr');
+    const isWarning = def.name.includes('확인필요');
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td><b>${item || '(빈값)'}</b></td>
+      <td><input type="text" value="${def.code}" data-item="${item}" class="code-input" onchange="updateAccountCode(this)"></td>
+      <td style="${isWarning ? 'color:#c5221f;font-weight:700;' : ''}">${def.name || '<span style=color:#c5221f>미매핑</span>'}</td>
+      <td style="text-align:center;">${count}</td>
+    `;
+    accountBody.appendChild(tr);
+  });
+
+  // Type mapping table
+  typeMapping = {};
+  const typeBody = document.getElementById('typeMappingBody');
+  typeBody.innerHTML = '';
+  Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).forEach(([bizType, count], i) => {
+    const def = TYPE_MAP[bizType] || { type: '일반', deduction: '불공제' };
+    typeMapping[bizType] = { type: def.type, deduction: def.deduction };
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td>${bizType || '(빈값)'}</td>
+      <td><select data-biztype="${bizType}" class="type-select" onchange="updateTypeMap(this,'type')">
+        <option ${def.type === '법인' ? 'selected' : ''}>법인</option>
+        <option ${def.type === '일반' ? 'selected' : ''}>일반</option>
+        <option ${def.type === '간이' ? 'selected' : ''}>간이</option>
+        <option ${def.type === '면세' ? 'selected' : ''}>면세</option>
+      </select></td>
+      <td><select data-biztype="${bizType}" class="deduction-select" onchange="updateTypeMap(this,'deduction')">
+        <option ${def.deduction === '공제' ? 'selected' : ''}>공제</option>
+        <option ${def.deduction === '불공제' ? 'selected' : ''}>불공제</option>
+      </select></td>
+      <td style="text-align:center;">${count}</td>
+    `;
+    typeBody.appendChild(tr);
+  });
+
+  // Credit mapping table
+  creditMapping = {};
+  const creditBody = document.getElementById('creditMappingBody');
+  creditBody.innerHTML = '';
+  sortedItems.forEach(([item]) => {
+    creditMapping[item] = '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${item || '(빈값)'}</td>
+      <td><input type="text" value="" placeholder="기본값 사용" data-item="${item}" class="credit-input" onchange="updateCreditCode(this)" style="width:100px;"></td>
+      <td style="color:#999;">비워두면 기본값(미지급금) 사용</td>
+    `;
+    creditBody.appendChild(tr);
+  });
+
+  // Dept filter
+  selectedDepts = new Set(depts);
+  const deptWrap = document.getElementById('deptFilterWrap');
+  deptWrap.innerHTML = '';
+  [...depts].sort().forEach(dept => {
+    const chip = document.createElement('div');
+    chip.className = 'dept-chip active';
+    chip.textContent = dept;
+    chip.dataset.dept = dept;
+    chip.onclick = () => {
+      chip.classList.toggle('active');
+      if (selectedDepts.has(dept)) selectedDepts.delete(dept);
+      else selectedDepts.add(dept);
+    };
+    deptWrap.appendChild(chip);
+  });
+
+  // Auto convert
+  convertData();
+}
+
+// ===================== MAPPING UPDATES =====================
+function updateAccountCode(input) {
+  const item = input.dataset.item;
+  const code = input.value.trim();
+  accountMapping[item] = { code, name: ACCOUNT_NAME_TABLE[code] || '' };
+  const nameCell = input.parentElement.nextElementSibling;
+  nameCell.textContent = ACCOUNT_NAME_TABLE[code] || '(미확인 코드)';
+  nameCell.style.color = ACCOUNT_NAME_TABLE[code] ? '' : '#c5221f';
+}
+
+function updateTypeMap(select, field) {
+  const bizType = select.dataset.biztype;
+  typeMapping[bizType][field] = select.value;
+}
+
+function updateCreditCode(input) {
+  creditMapping[input.dataset.item] = input.value.trim();
+}
+
+function selectAllDepts() {
+  document.querySelectorAll('.dept-chip').forEach(c => { c.classList.add('active'); selectedDepts.add(c.dataset.dept); });
+}
+function deselectAllDepts() {
+  document.querySelectorAll('.dept-chip').forEach(c => { c.classList.remove('active'); });
+  selectedDepts.clear();
+}
+
+// ===================== CONVERT =====================
+function convertData() {
+  const defaultCredit = document.getElementById('defaultCreditCode').value.trim() || '253';
+  convertedData = [];
+
+  const filtered = rawData.filter(r => {
+    const dept = (r['부서'] || '').trim();
+    return selectedDepts.size === 0 || selectedDepts.has(dept);
+  });
+
+  filtered.forEach(r => {
+    const item = (r['비용항목'] || '').trim();
+    const bizType = (r['사업자유형'] || '').trim();
+    const amount = Number(r['사용액']) || 0;
+    const acctInfo = accountMapping[item] || { code: '', name: '' };
+    const typeInfo = typeMapping[bizType] || { type: '일반', deduction: '불공제' };
+
+    // 공급가액/세액 계산
+    let supply = amount, tax = 0;
+    if (typeInfo.deduction === '공제' && typeInfo.type !== '면세') {
+      supply = Math.round(amount / 1.1);
+      tax = amount - supply;
+    }
+
+    // 사업자번호 포맷
+    let bizNo = String(r['사업자번호'] || '').replace(/[^0-9]/g, '');
+    if (bizNo.length === 10) {
+      bizNo = bizNo.slice(0, 3) + '-' + bizNo.slice(3, 5) + '-' + bizNo.slice(5);
+    }
+
+    // 거래일자 포맷
+    let dateVal = r['사용일'];
+    let dateStr = '';
+    if (dateVal instanceof Date) {
+      dateStr = formatDate(dateVal);
+    } else {
+      dateStr = String(dateVal || '').replace(/[^0-9\-\/]/g, '');
+      if (dateStr.length === 8 && !dateStr.includes('-')) {
+        dateStr = dateStr.slice(0, 4) + '-' + dateStr.slice(4, 6) + '-' + dateStr.slice(6);
+      }
+    }
+
+    const creditCode = creditMapping[item] || defaultCredit;
+
+    convertedData.push({
+      '거래일자': dateStr,
+      '거래처(가맹점명)': (r['사용처'] || '').trim(),
+      '사업자번호': bizNo,
+      '품명': item,
+      '유형': typeInfo.type,
+      '공급가액': supply,
+      '세액': tax,
+      '봉사료': 0,
+      '합계': amount,
+      '차변계정코드': acctInfo.code,
+      '대변계정코드': creditCode,
+      '공제여부': typeInfo.deduction,
+      '거래구분': '승인',
+      // 참고용 (다운로드 시 제외)
+      '_부서': (r['부서'] || '').trim(),
+      '_사용자': (r['사용자'] || '').trim(),
+      '_계정명': acctInfo.name,
+    });
+  });
+
+  renderPreview();
+  document.getElementById('downloadCard').classList.remove('hidden');
+}
+
+function formatDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function renderPreview() {
+  const body = document.getElementById('previewBody');
+  body.innerHTML = '';
+
+  let totalSupply = 0, totalTax = 0, totalAmount = 0, countDeduct = 0, countNonDeduct = 0;
+
+  convertedData.forEach((r, i) => {
+    totalSupply += r['공급가액'];
+    totalTax += r['세액'];
+    totalAmount += r['합계'];
+    if (r['공제여부'] === '공제') countDeduct++;
+    else countNonDeduct++;
+
+    const tr = document.createElement('tr');
+    tr.className = r['공제여부'] === '공제' ? 'highlight-공제' : 'highlight-불공제';
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td>${r['거래일자']}</td>
+      <td title="${r['_부서']} ${r['_사용자']}">${r['거래처(가맹점명)']}</td>
+      <td>${r['사업자번호']}</td>
+      <td>${r['품명']}</td>
+      <td>${r['유형']}</td>
+      <td style="text-align:right;">${r['공급가액'].toLocaleString()}</td>
+      <td style="text-align:right;">${r['세액'].toLocaleString()}</td>
+      <td style="text-align:right;">${r['봉사료']}</td>
+      <td style="text-align:right;font-weight:700;">${r['합계'].toLocaleString()}</td>
+      <td>${r['차변계정코드']}${r['_계정명'] ? ' <span style="color:#999;font-size:11px;">' + r['_계정명'] + '</span>' : ''}</td>
+      <td>${r['대변계정코드']}</td>
+      <td><span class="tag tag-${r['공제여부']}">${r['공제여부']}</span></td>
+      <td>${r['거래구분']}</td>
+    `;
+    body.appendChild(tr);
+  });
+
+  // Summary row
+  const sumTr = document.createElement('tr');
+  sumTr.className = 'summary-row';
+  sumTr.innerHTML = `
+    <td colspan="6" style="text-align:right;font-weight:700;">합계</td>
+    <td style="text-align:right;">${totalSupply.toLocaleString()}</td>
+    <td style="text-align:right;">${totalTax.toLocaleString()}</td>
+    <td></td>
+    <td style="text-align:right;">${totalAmount.toLocaleString()}</td>
+    <td colspan="4"></td>
+  `;
+  body.appendChild(sumTr);
+
+  // Convert info
+  document.getElementById('convertInfo').innerHTML = `
+    <div class="info-item"><div class="label">변환 건수</div><div class="value">${convertedData.length.toLocaleString()}</div></div>
+    <div class="info-item"><div class="label">공제</div><div class="value" style="color:#137333;">${countDeduct.toLocaleString()}</div></div>
+    <div class="info-item"><div class="label">불공제</div><div class="value" style="color:#c5221f;">${countNonDeduct.toLocaleString()}</div></div>
+    <div class="info-item"><div class="label">합계 금액</div><div class="value">${totalAmount.toLocaleString()}원</div></div>
+  `;
+
+  showToast(`${convertedData.length}건 변환 완료`);
+}
+
+// ===================== DOWNLOAD =====================
+function downloadExcel(format) {
+  if (convertedData.length === 0) { showToast('변환 데이터가 없습니다.'); return; }
+
+  const outputCols = ['거래일자', '거래처(가맹점명)', '사업자번호', '품명', '유형', '공급가액', '세액', '봉사료', '합계', '차변계정코드', '대변계정코드', '공제여부', '거래구분'];
+  const exportData = convertedData.map(r => {
+    const row = {};
+    outputCols.forEach(c => row[c] = r[c]);
+    return row;
+  });
+
+  const ws = XLSX.utils.json_to_sheet(exportData);
+
+  // Column widths
+  ws['!cols'] = [
+    { wch: 12 }, { wch: 25 }, { wch: 14 }, { wch: 14 }, { wch: 6 },
+    { wch: 14 }, { wch: 12 }, { wch: 8 }, { wch: 14 },
+    { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 8 },
+  ];
+
+  // Blue theme styling
+  const headerFill = { fgColor: { rgb: '1A73E8' } };
+  const headerFont = { bold: true, color: { rgb: 'FFFFFF' }, name: 'Malgun Gothic', sz: 11 };
+  const headerAlign = { horizontal: 'center', vertical: 'center' };
+  const thinBorder = { style: 'thin', color: { rgb: 'B0C4DE' } };
+  const border = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+  const dataFont = { name: 'Malgun Gothic', sz: 10 };
+  const numFmt = '#,##0';
+  const rightAlign = { horizontal: 'right', vertical: 'center' };
+  const centerAlign = { horizontal: 'center', vertical: 'center' };
+  const leftAlign = { horizontal: 'left', vertical: 'center' };
+  const evenRowFill = { fgColor: { rgb: 'F0F7FF' } };
+  const oddRowFill = { fgColor: { rgb: 'FFFFFF' } };
+
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  const numCols = [5, 6, 7, 8]; // 공급가액, 세액, 봉사료, 합계
+  const centerCols = [0, 4, 9, 10, 11, 12]; // 거래일자, 유형, 차변, 대변, 공제, 거래구분
+
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const addr = XLSX.utils.encode_cell({ r: R, c: C });
+      if (!ws[addr]) ws[addr] = { v: '', t: 's' };
+      if (!ws[addr].s) ws[addr].s = {};
+
+      if (R === 0) {
+        // Header row
+        ws[addr].s = { fill: headerFill, font: headerFont, alignment: headerAlign, border: border };
+      } else {
+        // Data rows
+        const isEven = R % 2 === 0;
+        let align = leftAlign;
+        if (numCols.includes(C)) align = rightAlign;
+        else if (centerCols.includes(C)) align = centerAlign;
+
+        ws[addr].s = {
+          fill: isEven ? evenRowFill : oddRowFill,
+          font: dataFont,
+          alignment: align,
+          border: border,
+        };
+
+        if (numCols.includes(C)) {
+          ws[addr].z = numFmt;
+        }
+      }
+    }
+  }
+
+  // Row heights
+  ws['!rows'] = [{ hpx: 28 }];
+  for (let R = 1; R <= range.e.r; R++) {
+    if (!ws['!rows'][R]) ws['!rows'][R] = {};
+    ws['!rows'][R].hpx = 22;
+  }
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '신용카드 매입');
+
+  const ext = format === 'xls' ? 'xls' : 'xlsx';
+  const bookType = format === 'xls' ? 'biff8' : 'xlsx';
+  const now = new Date();
+  const ts = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+  XLSX.writeFile(wb, `신용카드_매입_${ts}.${ext}`, { bookType });
+  showToast(`파일 다운로드 완료: 신용카드_매입_${ts}.${ext}`);
+}
+
+// ===================== TABS =====================
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ===================== TOAST =====================
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
