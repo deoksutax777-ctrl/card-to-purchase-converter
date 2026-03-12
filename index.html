@@ -156,9 +156,21 @@ th.sortable.desc::after { content: '▼'; color: #1a73e8; }
     <!-- Tab: 차변계정코드 -->
     <div class="tab-content active" id="tab-account">
       <p style="font-size:13px;color:#666;margin-bottom:12px;">카드내역의 <b>비용항목</b>을 SmartA10 <b>차변계정코드</b>로 매핑합니다. 코드를 직접 수정할 수 있습니다.</p>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">
+        <button class="btn-reset-filter" onclick="filterAccountMapping('all')" id="mf_all" style="font-weight:700;border-color:#1a73e8;color:#1a73e8;">전체</button>
+        <button class="btn-reset-filter" onclick="filterAccountMapping('warning')" id="mf_warn">⚠️ 확인필요</button>
+        <button class="btn-reset-filter" onclick="filterAccountMapping('unmapped')" id="mf_unmap">❌ 미매핑</button>
+        <span style="margin-left:auto;font-size:12px;color:#666;" id="mappingFilterStatus"></span>
+      </div>
       <div class="mapping-section">
         <table id="accountMappingTable">
-          <thead><tr><th style="width:30px;">No</th><th style="width:160px;">비용항목</th><th style="width:120px;">차변계정코드</th><th style="width:180px;">계정과목명</th><th style="width:60px;">건수</th></tr></thead>
+          <thead><tr>
+            <th style="width:30px;">No</th>
+            <th style="width:160px;cursor:pointer;" onclick="sortAccountMapping('item')">비용항목 ⇅</th>
+            <th style="width:120px;cursor:pointer;" onclick="sortAccountMapping('code')">차변계정코드 ⇅</th>
+            <th style="width:180px;cursor:pointer;" onclick="sortAccountMapping('name')">계정과목명 ⇅</th>
+            <th style="width:60px;cursor:pointer;" onclick="sortAccountMapping('count')">건수 ⇅</th>
+          </tr></thead>
           <tbody id="accountMappingBody"></tbody>
         </table>
       </div>
@@ -330,6 +342,8 @@ let selectedDepts = new Set();
 let accountMapping = {};
 let typeMapping = {};
 let creditMapping = {};
+let accountMappingItems = [];
+let mappingSortCol = 'count', mappingSortDir = 'desc', mappingFilter = 'all';
 
 // ===================== UPLOAD =====================
 const uploadZone = document.getElementById('uploadZone');
@@ -392,23 +406,13 @@ function initSettings() {
 
   // Account mapping table
   accountMapping = {};
-  const accountBody = document.getElementById('accountMappingBody');
-  accountBody.innerHTML = '';
-  const sortedItems = Object.entries(itemCounts).sort((a, b) => b[1] - a[1]);
-  sortedItems.forEach(([item, count], i) => {
+  accountMappingItems = Object.entries(itemCounts).map(([item, count]) => {
     const def = ACCOUNT_CODE_MAP[item] || { code: '', name: '' };
     accountMapping[item] = { code: def.code, name: def.name };
-    const tr = document.createElement('tr');
-    const isWarning = def.name.includes('확인필요');
-    tr.innerHTML = `
-      <td>${i + 1}</td>
-      <td><b>${item || '(빈값)'}</b></td>
-      <td><input type="text" value="${def.code}" data-item="${item}" class="code-input" onchange="updateAccountCode(this)"></td>
-      <td style="${isWarning ? 'color:#c5221f;font-weight:700;' : ''}">${def.name || '<span style=color:#c5221f>미매핑</span>'}</td>
-      <td style="text-align:center;">${count}</td>
-    `;
-    accountBody.appendChild(tr);
+    return { item, count, code: def.code, name: def.name };
   });
+  mappingSortCol = 'count'; mappingSortDir = 'desc'; mappingFilter = 'all';
+  renderAccountMappingTable();
 
   // Type mapping table
   typeMapping = {};
@@ -476,10 +480,85 @@ function initSettings() {
 function updateAccountCode(input) {
   const item = input.dataset.item;
   const code = input.value.trim();
-  accountMapping[item] = { code, name: ACCOUNT_NAME_TABLE[code] || '' };
+  const name = ACCOUNT_NAME_TABLE[code] || '';
+  accountMapping[item] = { code, name: name || '★확인필요' };
+  // Update accountMappingItems
+  const entry = accountMappingItems.find(e => e.item === item);
+  if (entry) { entry.code = code; entry.name = name || '★확인필요'; }
   const nameCell = input.parentElement.nextElementSibling;
   nameCell.textContent = ACCOUNT_NAME_TABLE[code] || '(미확인 코드)';
   nameCell.style.color = ACCOUNT_NAME_TABLE[code] ? '' : '#c5221f';
+}
+
+function renderAccountMappingTable() {
+  let data = [...accountMappingItems];
+
+  // Filter
+  if (mappingFilter === 'warning') data = data.filter(d => d.name.includes('확인필요'));
+  else if (mappingFilter === 'unmapped') data = data.filter(d => !d.code || !d.name);
+
+  // Sort
+  data.sort((a, b) => {
+    let va, vb;
+    if (mappingSortCol === 'item') { va = a.item; vb = b.item; }
+    else if (mappingSortCol === 'code') { va = a.code; vb = b.code; }
+    else if (mappingSortCol === 'name') { va = a.name; vb = b.name; }
+    else { va = a.count; vb = b.count; }
+    if (typeof va === 'number') return mappingSortDir === 'asc' ? va - vb : vb - va;
+    va = String(va); vb = String(vb);
+    return mappingSortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
+
+  const body = document.getElementById('accountMappingBody');
+  body.innerHTML = '';
+  data.forEach((d, i) => {
+    const tr = document.createElement('tr');
+    const isWarning = d.name.includes('확인필요');
+    const isUnmapped = !d.code;
+    if (isWarning) tr.style.background = '#fef7e0';
+    else if (isUnmapped) tr.style.background = '#fce8e6';
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td><b>${d.item || '(빈값)'}</b></td>
+      <td><input type="text" value="${accountMapping[d.item]?.code || ''}" data-item="${d.item}" class="code-input" onchange="updateAccountCode(this)"></td>
+      <td style="${isWarning ? 'color:#c5221f;font-weight:700;' : isUnmapped ? 'color:#c5221f;' : ''}">${accountMapping[d.item]?.name || '<span style=color:#c5221f>미매핑</span>'}</td>
+      <td style="text-align:center;">${d.count}</td>
+    `;
+    body.appendChild(tr);
+  });
+
+  // Update filter buttons
+  document.querySelectorAll('#tab-account .btn-reset-filter').forEach(btn => {
+    btn.style.fontWeight = '400'; btn.style.borderColor = '#ddd'; btn.style.color = '#666';
+  });
+  const activeBtn = document.getElementById(mappingFilter === 'warning' ? 'mf_warn' : mappingFilter === 'unmapped' ? 'mf_unmap' : 'mf_all');
+  if (activeBtn) { activeBtn.style.fontWeight = '700'; activeBtn.style.borderColor = '#1a73e8'; activeBtn.style.color = '#1a73e8'; }
+
+  // Status
+  const statusEl = document.getElementById('mappingFilterStatus');
+  const warnCount = accountMappingItems.filter(d => d.name.includes('확인필요')).length;
+  const unmapCount = accountMappingItems.filter(d => !d.code).length;
+  if (mappingFilter !== 'all') {
+    statusEl.textContent = `${accountMappingItems.length}건 중 ${data.length}건 표시`;
+  } else {
+    statusEl.textContent = warnCount > 0 ? `⚠️ 확인필요 ${warnCount}건` : '✅ 전체 매핑 완료';
+    statusEl.style.color = warnCount > 0 ? '#b06000' : '#137333';
+  }
+}
+
+function filterAccountMapping(filter) {
+  mappingFilter = filter;
+  renderAccountMappingTable();
+}
+
+function sortAccountMapping(col) {
+  if (mappingSortCol === col) {
+    mappingSortDir = mappingSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    mappingSortCol = col;
+    mappingSortDir = col === 'count' ? 'desc' : 'asc';
+  }
+  renderAccountMappingTable();
 }
 
 function updateTypeMap(select, field) {
