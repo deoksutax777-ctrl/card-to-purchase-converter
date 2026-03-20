@@ -151,6 +151,7 @@ th.sortable.desc::after { content: '▼'; color: #1a73e8; }
       <div class="tab" data-tab="tab-type">유형/공제 매핑</div>
       <div class="tab" data-tab="tab-credit">대변계정코드</div>
       <div class="tab" data-tab="tab-dept">부서 필터</div>
+      <div class="tab" data-tab="tab-user">사용자 필터</div>
     </div>
 
     <!-- Tab: 차변계정코드 -->
@@ -212,6 +213,16 @@ th.sortable.desc::after { content: '▼'; color: #1a73e8; }
         <button class="btn btn-secondary" onclick="deselectAllDepts()">전체 해제</button>
       </div>
       <div class="dept-filter-wrap" id="deptFilterWrap"></div>
+    </div>
+
+    <!-- Tab: 사용자 필터 -->
+    <div class="tab-content" id="tab-user">
+      <p style="font-size:13px;color:#666;margin-bottom:12px;">변환에 포함할 <b>사용자</b>를 선택합니다. 선택하지 않으면 전체가 포함됩니다.</p>
+      <div class="btn-group" style="margin-bottom:12px;">
+        <button class="btn btn-secondary" onclick="selectAllUsers()">전체 선택</button>
+        <button class="btn btn-secondary" onclick="deselectAllUsers()">전체 해제</button>
+      </div>
+      <div class="dept-filter-wrap" id="userFilterWrap"></div>
     </div>
   </div>
 
@@ -282,33 +293,52 @@ th.sortable.desc::after { content: '▼'; color: #1a73e8; }
 <script>
 // ===================== CONFIG =====================
 const ACCOUNT_CODE_MAP = {
-  '식대':         { code: '81100', name: '복리후생비' },
-  '복리후생비':   { code: '81100', name: '복리후생비' },
-  '교통비':       { code: '81200', name: '여비교통비' },
-  '숙박비':       { code: '81200', name: '여비교통비' },
-  '업무추진비':   { code: '81300', name: '접대비(기업업무추진비)' },
-  '접대비':       { code: '81300', name: '접대비(기업업무추진비)' },
-  '통신비':       { code: '81400', name: '통신비' },
-  '세금과공과':   { code: '81700', name: '세금과공과금' },
-  '수선비':       { code: '82000', name: '수선비' },
-  '주차지원비':   { code: '82200', name: '차량유지비' },
-  '연구개발비':   { code: '82300', name: '경상연구개발비' },
-  '운반비':       { code: '82400', name: '운반비' },
-  '교육훈련비':   { code: '82500', name: '교육훈련비' },
-  '도서인쇄비':   { code: '82600', name: '도서인쇄비' },
-  '소모품비':     { code: '83000', name: '소모품비' },
-  '매장소모품':   { code: '83000', name: '소모품비' },
-  '지급수수료':   { code: '83100', name: '지급수수료' },
-  '채용수수료':   { code: '83100', name: '지급수수료' },
-  '방역대행':     { code: '83100', name: '지급수수료' },
-  '전산비용':     { code: '83100', name: '지급수수료' },
-  '광고비':       { code: '83300', name: '광고선전비' },
-  '포장비':       { code: '82800', name: '포장비' },
-  '사무용품비':   { code: '82900', name: '사무용품비' },
-  '식자재매입':   { code: '81100', name: '★확인필요-식자재매입' },
-  '기타식자재매입':{ code: '81100', name: '★확인필요-기타식자재매입' },
-  '주류매입':     { code: '81100', name: '★확인필요-주류매입' },
-  '기타주류매입': { code: '81100', name: '★확인필요-기타주류매입' },
+  // ── 매출원가 (COGS) ── jsyfood: 153xx
+  '식자재매입':     { code: '15300', name: '원재료' },
+  '주류매입':       { code: '15300', name: '원재료' },
+  '기타식자재매입': { code: '15300', name: '원재료' },
+  '기타주류매입':   { code: '15300', name: '원재료' },
+  // ── 인건비 ──
+  '급여':           { code: '80200', name: '급여' },
+  '상여금':         { code: '80300', name: '상여금' },
+  // ── 판관비 (SGA) ── jsyfood evalTargets 기준
+  '복리후생비':     { code: '81100', name: '복리후생비' },
+  '식대':           { code: '81100', name: '복리후생비' },
+  '여비교통비':     { code: '81200', name: '여비교통비' },
+  '교통비':         { code: '81200', name: '여비교통비' },
+  '숙박비':         { code: '81200', name: '여비교통비' },
+  '업무추진비':     { code: '81300', name: '접대비(기업업무추진비)' },
+  '접대비':         { code: '81300', name: '접대비(기업업무추진비)' },
+  '통신비':         { code: '81400', name: '통신비' },
+  '수도광열비':     { code: '81500', name: '수도광열비' },
+  '세금과공과':     { code: '81700', name: '세금과공과금' },
+  '감가상각비':     { code: '81800', name: '감가상각비' },
+  '임차료':         { code: '81900', name: '지급임차료' },
+  '수선비':         { code: '82000', name: '수선비' },
+  '보험료':         { code: '82100', name: '보험료' },
+  '운반비':         { code: '82400', name: '운반비' },
+  '도서인쇄비':     { code: '82600', name: '도서인쇄비' },
+  '매장소모품':     { code: '83000', name: '소모품비' },
+  '소모품비':       { code: '83000', name: '소모품비' },
+  '지급수수료':     { code: '83100', name: '지급수수료' },
+  '채용수수료':     { code: '83100', name: '지급수수료' },
+  '청소대행':       { code: '83100', name: '지급수수료' },
+  '로열티':         { code: '83100', name: '지급수수료' },
+  '불판세척':       { code: '83100', name: '지급수수료' },
+  '전산비용':       { code: '83100', name: '지급수수료' },
+  '세무대행':       { code: '83100', name: '지급수수료' },
+  '금융수수료':     { code: '83100', name: '지급수수료' },
+  '노무대행':       { code: '83100', name: '지급수수료' },
+  '방역대행':       { code: '83100', name: '지급수수료' },
+  '폐기물처리':     { code: '83100', name: '지급수수료' },
+  '운영대행':       { code: '83100', name: '지급수수료' },
+  '광고비':         { code: '83300', name: '광고선전비' },
+  '관리비':         { code: '83700', name: '건물관리비' },
+  // ── 기존 호환 (카드내역에서 올 수 있는 항목) ──
+  '주차지원비':     { code: '82200', name: '차량유지비' },
+  '교육훈련비':     { code: '82500', name: '교육훈련비' },
+  '포장비':         { code: '82800', name: '포장비' },
+  '사무용품비':     { code: '82900', name: '사무용품비' },
 };
 
 const TYPE_MAP = {
@@ -321,8 +351,13 @@ const TYPE_MAP = {
 };
 
 const ACCOUNT_NAME_TABLE = {
+  // 매출원가·재고
+  '15300':'원재료','15310':'원재료','15320':'원재료',
+  '45100':'상품매입','45200':'원재료매입',
+  // 인건비
   '80100':'임원급여','80200':'직원급여','80300':'상여금','80400':'제수당','80500':'잡급',
   '80600':'퇴직급여','80700':'퇴직보험충당금전입','80800':'퇴직급여','80900':'회사설정계정과목','81000':'회사설정계정과목',
+  // 판관비
   '81100':'복리후생비','81200':'여비교통비','81300':'접대비(기업업무추진비)','81400':'통신비',
   '81500':'수도광열비','81600':'전력비','81700':'세금과공과금','81800':'감가상각비','81900':'지급임차료',
   '82000':'수선비','82100':'보험료','82200':'차량유지비','82300':'경상연구개발비','82400':'운반비',
@@ -332,6 +367,7 @@ const ACCOUNT_NAME_TABLE = {
   '84000':'무형고정자산상각','84100':'환가료','84200':'견본비','84300':'해외접대비(기업업무추진비)',
   '84400':'해외시장개척비','84500':'미분양주택관리비','84600':'수주비','84700':'하자보수충당금전입','84800':'잡비',
   '84900':'명예퇴직금','85000':'대손충당금환입','85100':'차량리스료',
+  // 대변
   '253':'미지급금','251':'외상매입금','103':'보통예금',
 };
 
@@ -339,6 +375,7 @@ const ACCOUNT_NAME_TABLE = {
 let rawData = [];
 let convertedData = [];
 let selectedDepts = new Set();
+let selectedUsers = new Set();
 let accountMapping = {};
 let typeMapping = {};
 let creditMapping = {};
@@ -387,13 +424,16 @@ function initSettings() {
   const itemCounts = {};
   const typeCounts = {};
   const depts = new Set();
+  const users = new Set();
   rawData.forEach(r => {
     const item = (r['비용항목'] || '').trim();
     const bizType = (r['사업자유형'] || '').trim();
     const dept = (r['부서'] || '').trim();
+    const user = (r['사용자'] || '').trim();
     itemCounts[item] = (itemCounts[item] || 0) + 1;
     typeCounts[bizType] = (typeCounts[bizType] || 0) + 1;
     if (dept) depts.add(dept);
+    if (user) users.add(user);
   });
 
   // Info bar
@@ -470,6 +510,23 @@ function initSettings() {
       else selectedDepts.add(dept);
     };
     deptWrap.appendChild(chip);
+  });
+
+  // User filter
+  selectedUsers = new Set(users);
+  const userWrap = document.getElementById('userFilterWrap');
+  userWrap.innerHTML = '';
+  [...users].sort().forEach(user => {
+    const chip = document.createElement('div');
+    chip.className = 'dept-chip active';
+    chip.textContent = user;
+    chip.dataset.user = user;
+    chip.onclick = () => {
+      chip.classList.toggle('active');
+      if (selectedUsers.has(user)) selectedUsers.delete(user);
+      else selectedUsers.add(user);
+    };
+    userWrap.appendChild(chip);
   });
 
   // Auto convert
@@ -571,11 +628,19 @@ function updateCreditCode(input) {
 }
 
 function selectAllDepts() {
-  document.querySelectorAll('.dept-chip').forEach(c => { c.classList.add('active'); selectedDepts.add(c.dataset.dept); });
+  document.querySelectorAll('#deptFilterWrap .dept-chip').forEach(c => { c.classList.add('active'); selectedDepts.add(c.dataset.dept); });
 }
 function deselectAllDepts() {
-  document.querySelectorAll('.dept-chip').forEach(c => { c.classList.remove('active'); });
+  document.querySelectorAll('#deptFilterWrap .dept-chip').forEach(c => { c.classList.remove('active'); });
   selectedDepts.clear();
+}
+
+function selectAllUsers() {
+  document.querySelectorAll('#userFilterWrap .dept-chip').forEach(c => { c.classList.add('active'); selectedUsers.add(c.dataset.user); });
+}
+function deselectAllUsers() {
+  document.querySelectorAll('#userFilterWrap .dept-chip').forEach(c => { c.classList.remove('active'); });
+  selectedUsers.clear();
 }
 
 // ===================== CONVERT =====================
@@ -585,7 +650,10 @@ function convertData() {
 
   const filtered = rawData.filter(r => {
     const dept = (r['부서'] || '').trim();
-    return selectedDepts.size === 0 || selectedDepts.has(dept);
+    const user = (r['사용자'] || '').trim();
+    if (selectedDepts.size > 0 && !selectedDepts.has(dept)) return false;
+    if (selectedUsers.size > 0 && !selectedUsers.has(user)) return false;
+    return true;
   });
 
   filtered.forEach(r => {
@@ -814,78 +882,95 @@ function downloadExcel(format) {
   if (convertedData.length === 0) { showToast('변환 데이터가 없습니다.'); return; }
 
   const outputCols = ['거래일자', '거래처(가맹점명)', '사업자번호', '품명', '유형', '공급가액', '세액', '봉사료', '합계', '차변계정코드', '대변계정코드', '공제여부', '거래구분'];
-  const exportData = convertedData.map(r => {
+  const toExportRows = (rows) => rows.map(r => {
     const row = {};
     outputCols.forEach(c => row[c] = r[c]);
     return row;
   });
 
+  const exportData = toExportRows(convertedData);
   const ws = XLSX.utils.json_to_sheet(exportData);
 
-  // Column widths
-  ws['!cols'] = [
-    { wch: 12 }, { wch: 25 }, { wch: 14 }, { wch: 14 }, { wch: 6 },
-    { wch: 14 }, { wch: 12 }, { wch: 8 }, { wch: 14 },
-    { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 8 },
-  ];
+  function styleSheet(ws) {
+    // Column widths
+    ws['!cols'] = [
+      { wch: 12 }, { wch: 25 }, { wch: 14 }, { wch: 14 }, { wch: 6 },
+      { wch: 14 }, { wch: 12 }, { wch: 8 }, { wch: 14 },
+      { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 8 },
+    ];
 
-  // Blue theme styling
-  const headerFill = { fgColor: { rgb: '1A73E8' } };
-  const headerFont = { bold: true, color: { rgb: 'FFFFFF' }, name: 'Malgun Gothic', sz: 11 };
-  const headerAlign = { horizontal: 'center', vertical: 'center' };
-  const thinBorder = { style: 'thin', color: { rgb: 'B0C4DE' } };
-  const border = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
-  const dataFont = { name: 'Malgun Gothic', sz: 10 };
-  const numFmt = '#,##0';
-  const rightAlign = { horizontal: 'right', vertical: 'center' };
-  const centerAlign = { horizontal: 'center', vertical: 'center' };
-  const leftAlign = { horizontal: 'left', vertical: 'center' };
-  const evenRowFill = { fgColor: { rgb: 'F0F7FF' } };
-  const oddRowFill = { fgColor: { rgb: 'FFFFFF' } };
+    const headerFill = { fgColor: { rgb: '1A73E8' } };
+    const headerFont = { bold: true, color: { rgb: 'FFFFFF' }, name: 'Malgun Gothic', sz: 11 };
+    const headerAlign = { horizontal: 'center', vertical: 'center' };
+    const thinBorder = { style: 'thin', color: { rgb: 'B0C4DE' } };
+    const border = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+    const dataFont = { name: 'Malgun Gothic', sz: 10 };
+    const numFmt = '#,##0';
+    const rightAlign = { horizontal: 'right', vertical: 'center' };
+    const centerAlign = { horizontal: 'center', vertical: 'center' };
+    const leftAlign = { horizontal: 'left', vertical: 'center' };
+    const evenRowFill = { fgColor: { rgb: 'F0F7FF' } };
+    const oddRowFill = { fgColor: { rgb: 'FFFFFF' } };
 
-  const range = XLSX.utils.decode_range(ws['!ref']);
-  const numCols = [5, 6, 7, 8]; // 공급가액, 세액, 봉사료, 합계
-  const centerCols = [0, 4, 9, 10, 11, 12]; // 거래일자, 유형, 차변, 대변, 공제, 거래구분
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    const numCols = [5, 6, 7, 8];
+    const centerCols = [0, 4, 9, 10, 11, 12];
 
-  for (let R = range.s.r; R <= range.e.r; R++) {
-    for (let C = range.s.c; C <= range.e.c; C++) {
-      const addr = XLSX.utils.encode_cell({ r: R, c: C });
-      if (!ws[addr]) ws[addr] = { v: '', t: 's' };
-      if (!ws[addr].s) ws[addr].s = {};
+    for (let R = range.s.r; R <= range.e.r; R++) {
+      for (let C = range.s.c; C <= range.e.c; C++) {
+        const addr = XLSX.utils.encode_cell({ r: R, c: C });
+        if (!ws[addr]) ws[addr] = { v: '', t: 's' };
+        if (!ws[addr].s) ws[addr].s = {};
 
-      if (R === 0) {
-        // Header row
-        ws[addr].s = { fill: headerFill, font: headerFont, alignment: headerAlign, border: border };
-      } else {
-        // Data rows
-        const isEven = R % 2 === 0;
-        let align = leftAlign;
-        if (numCols.includes(C)) align = rightAlign;
-        else if (centerCols.includes(C)) align = centerAlign;
+        if (R === 0) {
+          ws[addr].s = { fill: headerFill, font: headerFont, alignment: headerAlign, border: border };
+        } else {
+          const isEven = R % 2 === 0;
+          let align = leftAlign;
+          if (numCols.includes(C)) align = rightAlign;
+          else if (centerCols.includes(C)) align = centerAlign;
 
-        ws[addr].s = {
-          fill: isEven ? evenRowFill : oddRowFill,
-          font: dataFont,
-          alignment: align,
-          border: border,
-        };
+          ws[addr].s = {
+            fill: isEven ? evenRowFill : oddRowFill,
+            font: dataFont,
+            alignment: align,
+            border: border,
+          };
 
-        if (numCols.includes(C)) {
-          ws[addr].z = numFmt;
+          if (numCols.includes(C)) {
+            ws[addr].z = numFmt;
+          }
         }
       }
     }
+
+    ws['!rows'] = [{ hpx: 28 }];
+    for (let R = 1; R <= range.e.r; R++) {
+      if (!ws['!rows'][R]) ws['!rows'][R] = {};
+      ws['!rows'][R].hpx = 22;
+    }
   }
 
-  // Row heights
-  ws['!rows'] = [{ hpx: 28 }];
-  for (let R = 1; R <= range.e.r; R++) {
-    if (!ws['!rows'][R]) ws['!rows'][R] = {};
-    ws['!rows'][R].hpx = 22;
-  }
+  styleSheet(ws);
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '신용카드 매입');
+  XLSX.utils.book_append_sheet(wb, ws, '전체');
+
+  // 사용자별 시트 분리
+  const userGroups = {};
+  convertedData.forEach(r => {
+    const user = r['_사용자'] || '(미지정)';
+    if (!userGroups[user]) userGroups[user] = [];
+    userGroups[user].push(r);
+  });
+
+  Object.keys(userGroups).sort().forEach(user => {
+    const userWs = XLSX.utils.json_to_sheet(toExportRows(userGroups[user]));
+    styleSheet(userWs);
+    // 시트명은 최대 31자, 특수문자 제거
+    const sheetName = user.replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 31) || '미지정';
+    XLSX.utils.book_append_sheet(wb, userWs, sheetName);
+  });
 
   const ext = format === 'xls' ? 'xls' : 'xlsx';
   const bookType = format === 'xls' ? 'biff8' : 'xlsx';
